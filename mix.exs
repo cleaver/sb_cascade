@@ -83,7 +83,7 @@ defmodule SbCascade.MixProject do
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
       {:dotenvy, "~> 1.0"},
       {:flop_phoenix, "~> 0.27.0"},
-      {:git_hooks, "~> 0.8.0", only: [:dev], runtime: false},
+      {:git_hooks, "~> 0.9.0", only: [:dev], runtime: false},
       {:machete, "~> 0.3.11"},
       {:mix_test_watch, "~> 1.3", only: [:dev, :test], runtime: false}
     ]
