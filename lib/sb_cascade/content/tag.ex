@@ -4,13 +4,14 @@ defmodule SbCascade.Content.Tag do
   """
 
   use Ecto.Schema
+  use Flop.Schema
   import Ecto.Changeset
 
   @required_fields ~w(name slug)a
   @optional_fields []
   @all_fields @required_fields ++ @optional_fields
 
-  @derive {Flop.Schema, filterable: [:name], sortable: [:name, :inserted_at]}
+  @flop_options [filterable: [:name], sortable: [:name, :inserted_at]]
 
   schema "tags" do
     field :name, :string

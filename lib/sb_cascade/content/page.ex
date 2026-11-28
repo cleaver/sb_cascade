@@ -4,6 +4,7 @@ defmodule SbCascade.Content.Page do
   """
 
   use Ecto.Schema
+  use Flop.Schema
   import Ecto.Changeset
 
   alias SbCascade.Content.File
@@ -12,10 +13,7 @@ defmodule SbCascade.Content.Page do
   @optional_fields ~w(media_id)a
   @all_fields @required_fields ++ @optional_fields
 
-  @derive {
-    Flop.Schema,
-    filterable: [:title], sortable: [:title]
-  }
+  @flop_options [filterable: [:title], sortable: [:title]]
 
   schema "pages" do
     field :title, :string

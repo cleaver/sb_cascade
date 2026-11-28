@@ -4,9 +4,10 @@ defmodule SbCascade.Content.File do
   """
 
   use Ecto.Schema
+  use Flop.Schema
   import Ecto.Changeset
 
-  @derive {Flop.Schema, filterable: [:name], sortable: [:name, :inserted_at]}
+  @flop_options [filterable: [:name], sortable: [:name, :inserted_at]]
 
   schema "files" do
     field :name, :string

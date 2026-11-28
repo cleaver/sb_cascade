@@ -4,6 +4,7 @@ defmodule SbCascade.Content.Comic do
   """
 
   use Ecto.Schema
+  use Flop.Schema
   import Ecto.Changeset
 
   alias SbCascade.Content.ComicTag
@@ -13,10 +14,7 @@ defmodule SbCascade.Content.Comic do
   @optional_fields ~w(media_id user_id body)a
   @all_fields @required_fields ++ @optional_fields
 
-  @derive {
-    Flop.Schema,
-    filterable: [:title, :body, :published], sortable: [:title, :body, :post_date]
-  }
+  @flop_options [filterable: [:title, :body, :published], sortable: [:title, :body, :post_date]]
 
   schema "comics" do
     field :title, :string
