@@ -11,6 +11,7 @@ defmodule SbCascade.Content do
   alias SbCascade.Content.ComicTag
   alias SbCascade.Content.File
   alias SbCascade.Content.Tag
+  alias SbCascade.Deployments
   alias SbCascade.Helpers.File, as: FileHelper
   alias SbCascade.Helpers.Slug
   alias SbCascade.Repo
@@ -154,10 +155,19 @@ defmodule SbCascade.Content do
       {:error, %Ecto.Changeset{}}
 
   """
-  def create_comic(attrs \\ %{}) do
-    %Comic{}
-    |> Comic.changeset(attrs)
-    |> Repo.insert()
+  def create_comic(attrs \\ %{}, opts \\ []) do
+    actor_id = Keyword.get(opts, :actor_id)
+
+    result = Repo.transaction(fn -> insert_comic_with_event(attrs, actor_id) end)
+
+    case result do
+      {:ok, comic} ->
+        if comic.published, do: Deployments.notify_worker()
+        {:ok, comic}
+
+      {:error, changeset} ->
+        {:error, changeset}
+    end
   end
 
   @doc """
@@ -172,10 +182,64 @@ defmodule SbCascade.Content do
       {:error, %Ecto.Changeset{}}
 
   """
-  def update_comic(%Comic{} = comic, attrs) do
-    comic
-    |> Comic.changeset(attrs)
-    |> Repo.update()
+  def update_comic(%Comic{} = comic, attrs, opts \\ []) do
+    actor_id = Keyword.get(opts, :actor_id)
+
+    result = Repo.transaction(fn -> update_comic_with_event(comic, attrs, actor_id) end)
+
+    case result do
+      {:ok, updated_comic} ->
+        if public_change?(comic, updated_comic), do: Deployments.notify_worker()
+        {:ok, updated_comic}
+
+      {:error, changeset} ->
+        {:error, changeset}
+    end
+  end
+
+  defp public_change?(before, after_comic) do
+    (before.published or after_comic.published) and before != after_comic
+  end
+
+  defp insert_comic_with_event(attrs, actor_id) do
+    case Repo.insert(Comic.changeset(%Comic{}, attrs)) do
+      {:ok, comic} ->
+        if comic.published do
+          Deployments.record_event!(%{
+            comic_id: comic.id,
+            comic_title: comic.title,
+            actor_id: actor_id,
+            event_type: "publish"
+          })
+        end
+
+        comic
+
+      {:error, changeset} ->
+        Repo.rollback(changeset)
+    end
+  end
+
+  defp update_comic_with_event(comic, attrs, actor_id) do
+    case Repo.update(Comic.changeset(comic, attrs)) do
+      {:ok, updated_comic} ->
+        record_update_event(comic, updated_comic, actor_id)
+        updated_comic
+
+      {:error, changeset} ->
+        Repo.rollback(changeset)
+    end
+  end
+
+  defp record_update_event(comic, updated_comic, actor_id) do
+    if public_change?(comic, updated_comic) do
+      Deployments.record_event!(%{
+        comic_id: updated_comic.id,
+        comic_title: updated_comic.title,
+        actor_id: actor_id,
+        event_type: if(updated_comic.published, do: "publish", else: "unpublish")
+      })
+    end
   end
 
   @doc """
@@ -190,8 +254,34 @@ defmodule SbCascade.Content do
       {:error, %Ecto.Changeset{}}
 
   """
-  def delete_comic(%Comic{} = comic) do
-    Repo.delete(comic)
+  def delete_comic(%Comic{} = comic, opts \\ []) do
+    actor_id = Keyword.get(opts, :actor_id)
+
+    result =
+      Repo.transaction(fn ->
+        if comic.published do
+          Deployments.record_event!(%{
+            comic_id: comic.id,
+            comic_title: comic.title,
+            actor_id: actor_id,
+            event_type: "delete"
+          })
+        end
+
+        case Repo.delete(comic) do
+          {:ok, deleted} -> deleted
+          {:error, changeset} -> Repo.rollback(changeset)
+        end
+      end)
+
+    case result do
+      {:ok, deleted} ->
+        if comic.published, do: Deployments.notify_worker()
+        {:ok, deleted}
+
+      {:error, changeset} ->
+        {:error, changeset}
+    end
   end
 
   @doc """

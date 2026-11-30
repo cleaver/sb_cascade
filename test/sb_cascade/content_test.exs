@@ -2,6 +2,7 @@ defmodule SbCascade.ContentTest do
   use SbCascade.DataCase
 
   alias SbCascade.Content
+  alias SbCascade.Deployments.DeploymentEvent
 
   describe "comics" do
     alias SbCascade.Content.Comic
@@ -52,6 +53,8 @@ defmodule SbCascade.ContentTest do
       assert comic.post_date == ~D[2024-07-16]
       assert comic.meta_description == "some meta_description"
       assert comic.image_alt_text == "some image_alt_text"
+      assert Repo.aggregate(DeploymentEvent, :count) == 1
+      assert Repo.one!(DeploymentEvent).event_type == "publish"
     end
 
     test "create_comic/1 with invalid data returns error changeset" do
@@ -79,6 +82,25 @@ defmodule SbCascade.ContentTest do
       assert comic.post_date == ~D[2024-07-17]
       assert comic.meta_description == "some updated meta_description"
       assert comic.image_alt_text == "some updated image_alt_text"
+      assert Repo.aggregate(DeploymentEvent, :count) == 2
+
+      assert Repo.all(from event in DeploymentEvent, order_by: event.id)
+             |> Enum.map(& &1.event_type) == ["publish", "unpublish"]
+    end
+
+    test "editing a published comic requests a build, while editing a draft does not" do
+      comic = comic_fixture()
+
+      assert {:ok, _updated} = Content.update_comic(comic, %{title: "Edited published comic"})
+
+      assert Repo.aggregate(DeploymentEvent, :count) == 2
+
+      assert Repo.all(from event in DeploymentEvent, order_by: event.id)
+             |> Enum.map(& &1.event_type) == ["publish", "publish"]
+
+      draft = comic_fixture(%{published: false, slug: "draft-slug"})
+      assert {:ok, _updated} = Content.update_comic(draft, %{title: "Edited draft"})
+      assert Repo.aggregate(DeploymentEvent, :count) == 2
     end
 
     test "update_comic/2 with invalid data returns error changeset" do
@@ -91,6 +113,9 @@ defmodule SbCascade.ContentTest do
       comic = comic_fixture()
       assert {:ok, %Comic{}} = Content.delete_comic(comic)
       assert_raise Ecto.NoResultsError, fn -> Content.get_comic!(comic.id) end
+
+      assert Repo.one!(from event in DeploymentEvent, where: event.event_type == "delete").comic_title ==
+               comic.title
     end
 
     test "change_comic/1 returns a comic changeset" do
