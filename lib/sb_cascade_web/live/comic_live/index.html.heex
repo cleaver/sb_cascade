@@ -1,6 +1,9 @@
 <.header :if={@live_action == :index}>
   Comics
   <:actions>
+    <.button color="secondary" phx-click="deploy-site" phx-disable-with="Requesting...">
+      Publish site now
+    </.button>
     <.link patch={~p"/comics/new"}>
       <.button color="primary">New Comic</.button>
     </.link>
@@ -70,5 +73,6 @@
   title={@page_title}
   action={@live_action}
   comic={@comic}
+  actor_id={@current_user.id}
   patch={~p"/comics"}
 />

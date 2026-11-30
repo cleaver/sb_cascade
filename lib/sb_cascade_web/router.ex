@@ -93,6 +93,7 @@ defmodule SbCascadeWeb.Router do
       live "/users/settings/confirm_email/:token", UserSettingsLive, :confirm_email
 
       live "/comics", ComicLive.Index, :index
+      live "/deployments", DeploymentsLive.Index, :index
       live "/comics/new", ComicLive.Index, :new
       live "/comics/:id/edit", ComicLive.Index, :edit
 

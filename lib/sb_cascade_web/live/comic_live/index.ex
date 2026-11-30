@@ -5,9 +5,11 @@ defmodule SbCascadeWeb.ComicLive.Index do
 
   alias SbCascade.Content
   alias SbCascade.Content.Comic
+  alias SbCascade.Deployments
 
   @impl true
   def mount(_params, _session, socket) do
+    if connected?(socket), do: Phoenix.PubSub.subscribe(SbCascade.PubSub, "deployments")
     {:ok, socket}
   end
 
@@ -49,20 +51,62 @@ defmodule SbCascadeWeb.ComicLive.Index do
   defp page_title(:new), do: "New Comic"
 
   @impl true
-  def handle_info({SbCascadeWeb.ComicLive.FormComponent, {:saved, _comic}}, socket) do
+  def handle_event("delete", %{"id" => id}, socket) do
+    comic = Content.get_comic!(id)
+    {:ok, _} = Content.delete_comic(comic, actor_id: socket.assigns.current_user.id)
+
+    socket =
+      if comic.published do
+        put_flash(socket, :info, "Comic deleted successfully; site build requested")
+      else
+        put_flash(socket, :info, "Comic deleted successfully")
+      end
+
     fetch_data(socket)
   end
 
-  @impl true
-  def handle_event("delete", %{"id" => id}, socket) do
-    comic = Content.get_comic!(id)
-    {:ok, _} = Content.delete_comic(comic)
+  def handle_event("deploy-site", _params, socket) do
+    case Deployments.request_manual_deployment(socket.assigns.current_user.id) do
+      {:ok, _event} ->
+        {:noreply, put_flash(socket, :info, "Site build requested")}
 
-    fetch_data(socket)
+      {:error, _reason} ->
+        {:noreply, put_flash(socket, :error, "Could not request a site build")}
+    end
   end
 
   def handle_event("update-filter", params, socket) do
     params = Map.delete(params, "_target")
     {:noreply, push_patch(socket, to: ~p"/comics?#{params}")}
+  end
+
+  @impl true
+  def handle_info({SbCascadeWeb.ComicLive.FormComponent, {:saved, _comic}}, socket) do
+    fetch_data(socket)
+  end
+
+  def handle_info({:deployment_failed, deployment_id}, socket) do
+    deployment = Deployments.get_deployment!(deployment_id)
+
+    if Enum.any?(deployment.events, &(&1.actor_id == socket.assigns.current_user.id)) do
+      {:noreply,
+       put_flash(
+         socket,
+         :error,
+         "Site build failed: #{deployment.error_summary || "see build output"}"
+       )}
+    else
+      {:noreply, socket}
+    end
+  end
+
+  def handle_info({:deployment_completed, deployment_id}, socket) do
+    deployment = Deployments.get_deployment!(deployment_id)
+
+    if Enum.any?(deployment.events, &(&1.actor_id == socket.assigns.current_user.id)) do
+      {:noreply, put_flash(socket, :info, "Site build completed successfully")}
+    else
+      {:noreply, socket}
+    end
   end
 end

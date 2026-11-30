@@ -57,7 +57,7 @@ defmodule SbCascade.Content do
 
     Comic
     |> where([p], p.published == true)
-    |> order_by([p], desc: p.post_date)
+    |> order_by([p], desc: p.post_date, asc: p.id)
     |> preload([:tags, :media])
     |> offset(^offset)
     |> limit(^limit)

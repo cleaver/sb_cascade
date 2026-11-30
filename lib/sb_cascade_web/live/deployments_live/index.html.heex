@@ -1,0 +1,77 @@
+<.header>
+  Site deployments
+  <:subtitle>Track Cloudflare builds and inspect their available output.</:subtitle>
+  <:actions>
+    <.button color="secondary" phx-click="refresh">Refresh status</.button>
+    <.button color="primary" phx-click="publish-site" phx-disable-with="Requesting...">
+      Publish site now
+    </.button>
+  </:actions>
+</.header>
+
+<div :if={!@deploy_hook_configured?} class="mt-6 p-4 rounded bg-yellow-100 text-yellow-900">
+  The deployment hook is not configured. Requests will remain pending until the CMS receives <code>DEPLOY_HOOK</code>.
+</div>
+
+<div :if={@pending_event_count > 0} class="mt-6 p-4 rounded bg-blue-100 text-blue-900">
+  {@pending_event_count} content change(s) are waiting for the next build.
+</div>
+
+<div :if={@deployments == []} class="mt-6 p-6 rounded bg-light_bg dark:bg-light_bg_dark">
+  No Cloudflare builds have been requested yet.
+</div>
+
+<div :for={deployment <- @deployments} class="mt-6 p-6 rounded bg-light_bg dark:bg-light_bg_dark">
+  <div class="flex flex-wrap items-start justify-between gap-4">
+    <div>
+      <h2 class="text-xl font-semibold">Build #{deployment.id}</h2>
+      <p class="mt-1">Status: <strong>{deployment.status}</strong></p>
+      <p :if={deployment.branch}>Branch: {deployment.branch}</p>
+      <p :if={deployment.build_uuid} class="break-all">
+        Cloudflare build: {deployment.build_uuid}
+      </p>
+      <p>Requested: {deployment.requested_at}</p>
+      <p :if={deployment.finished_at}>Finished: {deployment.finished_at}</p>
+      <p :if={deployment.status == "unknown"} class="mt-2 text-amber-700 dark:text-amber-300">
+        The hook response was ambiguous. Verify Cloudflare before forcing another build.
+      </p>
+    </div>
+    <.button
+      :if={deployment.status in ["failed", "unknown"]}
+      color="secondary"
+      phx-click="retry"
+      phx-value-id={deployment.id}
+      phx-disable-with="Requesting..."
+      data-confirm={
+        if deployment.status == "unknown",
+          do: "Cloudflare may still be running this build. Request another build anyway?",
+          else: nil
+      }
+    >
+      {if deployment.status == "unknown", do: "Force another build", else: "Retry build"}
+    </.button>
+  </div>
+
+  <p :if={deployment.error_summary} class="mt-4 text-red-700 dark:text-red-300">
+    {deployment.error_summary}
+  </p>
+
+  <div :if={deployment.events != []} class="mt-4">
+    <h3 class="font-semibold">Changes included in this request</h3>
+    <ul class="list-disc pl-6">
+      <li :for={event <- deployment.events}>
+        {event.event_type}
+        <span :if={event.comic_title}>— {event.comic_title}</span>
+        <span :if={event.actor}>by {event.actor.email}</span> at {event.inserted_at}
+      </li>
+    </ul>
+  </div>
+
+  <details :if={deployment.logs} class="mt-4">
+    <summary class="cursor-pointer font-semibold">Build output</summary>
+    <pre class="mt-2 max-h-96 overflow-auto whitespace-pre-wrap rounded bg-black p-4 text-sm text-white">{deployment.logs}</pre>
+  </details>
+  <p :if={is_nil(deployment.logs) and deployment.build_uuid} class="mt-4 text-sm">
+    Build output is not available yet. Check the status again shortly.
+  </p>
+</div>

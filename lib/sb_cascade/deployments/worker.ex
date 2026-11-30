@@ -42,6 +42,7 @@ defmodule SbCascade.Deployments.Worker do
            :client,
            Application.get_env(:sb_cascade, :cloudflare_client, SbCascade.CloudflareBuilds)
          ),
+       deploy_hook: Keyword.get(opts, :deploy_hook, deployment_config()[:deploy_hook]),
        poll_interval: interval
      }}
   end
@@ -69,7 +70,7 @@ defmodule SbCascade.Deployments.Worker do
   defp dispatch(state) do
     client = state.client
 
-    with hook when is_binary(hook) and hook != "" <- deployment_config()[:deploy_hook],
+    with hook when is_binary(hook) and hook != "" <- state.deploy_hook,
          {:ok, deployment} when not is_nil(deployment) <- claim_pending() do
       case client.trigger(hook) do
         {:ok, %{build_uuid: uuid, branch: branch}} ->
@@ -163,9 +164,7 @@ defmodule SbCascade.Deployments.Worker do
           deployment =
             update_deployment(deployment.id, %{
               status: "unknown",
-              error_summary:
-                "The Deploy Hook response was lost; check Cloudflare before retrying",
-              finished_at: DateTime.utc_now()
+              error_summary: "The Deploy Hook response was lost; check Cloudflare before retrying"
             })
 
           hold_unknown_deployment(deployment.id)
@@ -266,8 +265,7 @@ defmodule SbCascade.Deployments.Worker do
     deployment =
       update_deployment(deployment_id, %{
         status: "unknown",
-        error_summary: reason,
-        finished_at: DateTime.utc_now()
+        error_summary: reason
       })
 
     hold_unknown_deployment(deployment_id)

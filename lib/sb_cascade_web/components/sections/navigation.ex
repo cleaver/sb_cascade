@@ -27,6 +27,18 @@ defmodule SbCascadeWeb.Components.Sections.Navigation do
               </li>
               <li class="">
                 <.link
+                  href={~p"/deployments"}
+                  class="leading-6 font-semibold hover:text-nav_text_hover dark:hover:text-nav_text_hover_dark"
+                >
+                  <span class="pr-2"><.icon
+                    name="hero-arrow-path-rounded-square-solid"
+                    class="h-5 w-5"
+                  /></span>
+                  Deployments
+                </.link>
+              </li>
+              <li class="">
+                <.link
                   href={~p"/files"}
                   class="leading-6 font-semibold hover:text-nav_text_hover dark:hover:text-nav_text_hover_dark"
                 >

@@ -92,13 +92,22 @@ defmodule SbCascadeWeb.ComicLive.FormComponent do
   defp save_comic(socket, :edit, comic_params) do
     comic_params = set_media_id(socket, comic_params)
 
-    case Content.update_comic(socket.assigns.comic, comic_params) do
+    case Content.update_comic(socket.assigns.comic, comic_params,
+           actor_id: socket.assigns.actor_id
+         ) do
       {:ok, comic} ->
         notify_parent({:saved, comic})
 
+        message =
+          if site_build_requested?(socket.assigns.comic, comic) do
+            "Comic updated successfully; site build requested"
+          else
+            "Comic updated successfully"
+          end
+
         {:noreply,
          socket
-         |> put_flash(:info, "Comic updated successfully")
+         |> put_flash(:info, message)
          |> push_patch(to: socket.assigns.patch)}
 
       {:error, %Ecto.Changeset{} = changeset} ->
@@ -110,13 +119,20 @@ defmodule SbCascadeWeb.ComicLive.FormComponent do
   defp save_comic(socket, :new, comic_params) do
     comic_params = set_media_id(socket, comic_params)
 
-    case Content.create_comic(comic_params) do
+    case Content.create_comic(comic_params, actor_id: socket.assigns.actor_id) do
       {:ok, comic} ->
         notify_parent({:saved, comic})
 
+        message =
+          if comic.published do
+            "Comic created successfully; site build requested"
+          else
+            "Comic created successfully"
+          end
+
         {:noreply,
          socket
-         |> put_flash(:info, "Comic created successfully")
+         |> put_flash(:info, message)
          |> push_patch(to: socket.assigns.patch)}
 
       {:error, %Ecto.Changeset{} = changeset} ->
@@ -127,6 +143,10 @@ defmodule SbCascadeWeb.ComicLive.FormComponent do
 
   defp set_media_id(socket, params) do
     Map.put(params, "media_id", socket.assigns.media_image.id)
+  end
+
+  defp site_build_requested?(before, after_comic) do
+    (before.published or after_comic.published) and before != after_comic
   end
 
   defp notify_parent(msg), do: send(self(), {__MODULE__, msg})

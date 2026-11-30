@@ -8,7 +8,6 @@ defmodule SbCascade.Deployments.WorkerTest do
   alias SbCascade.Deployments.Worker
 
   setup do
-    previous_deployments = Application.get_env(:sb_cascade, :deployments)
     previous_client = Application.get_env(:sb_cascade, :cloudflare_client)
 
     owner = self()
@@ -17,11 +16,9 @@ defmodule SbCascade.Deployments.WorkerTest do
       Agent.start_link(fn -> %{owner: owner, sequence: 0, status: "building"} end)
 
     Application.put_env(:sb_cascade, :fake_cloudflare_state, fake_state)
-    Application.put_env(:sb_cascade, :deployments, deploy_hook: "https://example.test/hook")
 
     on_exit(fn ->
       Application.delete_env(:sb_cascade, :fake_cloudflare_state)
-      restore_env(:deployments, previous_deployments)
       restore_env(:cloudflare_client, previous_client)
     end)
 
@@ -29,7 +26,10 @@ defmodule SbCascade.Deployments.WorkerTest do
 
     start_supervised!(
       {Worker,
-       name: worker_name, client: SbCascade.Deployments.FakeClient, poll_interval: 3_600_000}
+       name: worker_name,
+       client: SbCascade.Deployments.FakeClient,
+       deploy_hook: "https://example.test/hook",
+       poll_interval: 3_600_000}
     )
 
     %{worker: worker_name, fake_state: fake_state}
@@ -82,6 +82,26 @@ defmodule SbCascade.Deployments.WorkerTest do
            } = Repo.get!(DeploymentCoordinator, 1)
 
     request_event("manual")
+    assert :ok = Worker.sync_now(worker)
+    assert_receive {:build_triggered, "fake-build-2"}
+  end
+
+  test "an ambiguous hook response blocks duplicates until an operator forces a retry", %{
+    worker: worker,
+    fake_state: fake_state
+  } do
+    Agent.update(fake_state, &Map.put(&1, :trigger_result, :unknown))
+    request_event("publish")
+    assert :ok = Worker.sync_now(worker)
+    assert_receive {:build_trigger_ambiguous, "fake-build-1"}
+
+    unknown = Repo.get_by!(Deployment, status: "unknown")
+    request_event("publish")
+    assert :ok = Worker.sync_now(worker)
+    refute_receive {:build_triggered, _uuid}, 50
+
+    Agent.update(fake_state, &Map.put(&1, :trigger_result, :ok))
+    assert {:ok, _event} = Deployments.request_retry(nil, unknown.id)
     assert :ok = Worker.sync_now(worker)
     assert_receive {:build_triggered, "fake-build-2"}
   end

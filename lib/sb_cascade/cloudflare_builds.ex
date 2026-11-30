@@ -44,29 +44,58 @@ defmodule SbCascade.CloudflareBuilds do
   def build_logs(build_uuid, config) do
     url = "#{@api_base}/accounts/#{config.account_id}/builds/builds/#{build_uuid}/logs"
 
-    case api_get(url, config) do
-      {:ok, %{"result" => result}} ->
-        lines =
-          result
-          |> Map.get("lines", [])
-          |> Enum.map_join("\n", fn
-            [_timestamp, message] -> to_string(message)
-            [message] -> to_string(message)
-            value -> inspect(value)
-          end)
-
-        {:ok, sanitize_logs(lines, config)}
+    case fetch_log_pages(url, config, nil, [], 0) do
+      {:ok, lines, truncated?} ->
+        suffix = if truncated?, do: "\n[Log output truncated at 400 KB]", else: ""
+        {:ok, sanitize_logs(Enum.join(lines, "\n") <> suffix, config)}
 
       {:error, reason} ->
         {:error, reason}
+    end
+  end
+
+  defp fetch_log_pages(_url, _config, _cursor, lines, size) when size >= 400_000,
+    do: {:ok, lines, true}
+
+  defp fetch_log_pages(url, config, cursor, lines, size) do
+    page_url = if cursor, do: "#{url}?cursor=#{URI.encode_www_form(cursor)}", else: url
+
+    case api_get(page_url, config) do
+      {:ok, %{"result" => result}} ->
+        append_log_page(url, config, cursor, lines, size, result)
+
+      {:error, reason} ->
+        partial_log_result(lines, reason)
 
       _ ->
         {:error, "Cloudflare returned invalid build logs"}
     end
   end
 
+  defp append_log_page(url, config, cursor, lines, size, result) do
+    page_lines =
+      Enum.map_join(result["lines"] || [], "\n", fn
+        [_timestamp, message] -> to_string(message)
+        [message] -> to_string(message)
+        value -> inspect(value)
+      end)
+
+    next_lines = lines ++ [page_lines]
+    next_size = size + byte_size(page_lines)
+    next_cursor = result["cursor"]
+
+    if is_binary(next_cursor) and next_cursor != "" and next_cursor != cursor do
+      fetch_log_pages(url, config, next_cursor, next_lines, next_size)
+    else
+      {:ok, next_lines, result["truncated"] == true or next_size >= 400_000}
+    end
+  end
+
+  defp partial_log_result([], reason), do: {:error, reason}
+  defp partial_log_result(lines, _reason), do: {:ok, lines, true}
+
   defp api_get(url, config) do
-    if config.api_token == "" do
+    if Enum.any?([config.api_token, config.account_id, config.worker_tag], &(&1 == "")) do
       {:error, "Cloudflare Builds API credentials are not configured"}
     else
       do_api_get(url, config)
