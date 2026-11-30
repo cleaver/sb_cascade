@@ -4,7 +4,8 @@ import Config
 config :bcrypt_elixir, :log_rounds, 1
 
 config :sb_cascade,
-  uploads_path: "priv/static/test_uploads"
+  uploads_path: "priv/static/test_uploads",
+  deployments: []
 
 # Configure your database — matches `make db` container:
 #   POSTGRES_USER=postgres  POSTGRES_PASSWORD=postgres  port=5432

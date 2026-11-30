@@ -16,6 +16,7 @@ defmodule SbCascade.Application do
       {Phoenix.PubSub, name: SbCascade.PubSub},
       # Start the Finch HTTP client for sending emails
       {Finch, name: SbCascade.Finch},
+      SbCascade.Deployments.Worker,
       # Start a worker by calling: SbCascade.Worker.start_link(arg)
       # {SbCascade.Worker, arg},
       # Start to serve requests, typically the last entry

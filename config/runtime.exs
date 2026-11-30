@@ -24,6 +24,12 @@ allow_registration = System.get_env("ALLOW_REGISTRATION") == "true" or config_en
 
 config :sb_cascade, :allow_registration, allow_registration
 
+config :sb_cascade, :deployments,
+  deploy_hook: System.get_env("DEPLOY_HOOK"),
+  api_token: System.get_env("CLOUDFLARE_API_TOKEN"),
+  account_id: System.get_env("CLOUDFLARE_ACCOUNT_ID"),
+  worker_tag: System.get_env("CLOUDFLARE_WORKER_TAG")
+
 if config_env() == :prod do
   database_url =
     System.get_env("DATABASE_URL") ||
